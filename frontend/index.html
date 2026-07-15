@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Seal &amp; Verify — a zero-knowledge age proof (full stack)</title>
+<meta name="description" content="Prove age is 18+ from a dataset record without ever revealing the date of birth, using a server-side zero-knowledge proof issuer and verifier.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --ink:#0E1116; --surface:#161B22; --surface-2:#1D232C; --hair:#2A313C;
+    --text:#E6E8EB; --muted:#8B93A1;
+    --gold:#C9A227; --gold-bright:#E4BE3D; --violet:#7C6FDB;
+    --green:#4C9A6A; --red:#C1554D;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{
+    background:
+      radial-gradient(1200px 600px at 15% -10%, #1a2029 0%, transparent 60%),
+      radial-gradient(900px 500px at 100% 10%, #171c24 0%, transparent 55%),
+      var(--ink);
+    color:var(--text); font-family:'Inter',sans-serif; min-height:100vh;
+  }
+  .wrap{max-width:1120px;margin:0 auto;padding:56px 24px 80px;}
+  header{margin-bottom:44px;}
+  .eyebrow{
+    font-family:'IBM Plex Mono',monospace;font-size:12.5px;letter-spacing:.14em;
+    text-transform:uppercase;color:var(--gold);display:flex;align-items:center;gap:10px;margin-bottom:18px;
+  }
+  .eyebrow::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--gold);box-shadow:0 0 0 3px rgba(201,162,39,.18);}
+  h1{font-family:'Fraunces',serif;font-weight:500;font-size:clamp(30px,4.2vw,44px);line-height:1.1;margin:0 0 14px;letter-spacing:-0.01em;}
+  h1 em{font-style:italic;color:var(--gold-bright);}
+  .lede{color:var(--muted);font-size:15.5px;line-height:1.6;max-width:680px;}
+  .arch-note{
+    margin-top:18px;display:flex;gap:10px;align-items:flex-start;
+    background:var(--surface);border:1px solid var(--hair);border-radius:10px;
+    padding:12px 16px;font-size:13px;color:var(--muted);max-width:680px;
+  }
+  .arch-note b{color:var(--text);font-weight:500;}
+
+  .apibar{
+    display:flex;align-items:center;gap:10px;margin-top:18px;font-family:'IBM Plex Mono',monospace;font-size:12px;
+  }
+  .apibar input{
+    background:var(--surface-2);border:1px solid var(--hair);color:var(--text);
+    border-radius:7px;padding:7px 10px;font-family:'IBM Plex Mono',monospace;font-size:12px;width:260px;
+  }
+  .dot{width:8px;height:8px;border-radius:50%;background:var(--muted);}
+  .dot.up{background:var(--green);}
+  .dot.down{background:var(--red);}
+
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:26px;align-items:start;}
+  @media (max-width:860px){.grid{grid-template-columns:1fr;}}
+
+  .panel{background:var(--surface);border:1px solid var(--hair);border-radius:16px;padding:26px;position:relative;overflow:hidden;}
+  .panel::before{content:"";position:absolute;top:0;left:0;right:0;height:3px;}
+  .panel.seal::before{background:linear-gradient(90deg,var(--violet),var(--gold));}
+  .panel.verify::before{background:linear-gradient(90deg,var(--gold),var(--green));}
+  .panel.audit::before{background:linear-gradient(90deg,var(--violet),var(--green));}
+
+  .panel-label{font-family:'IBM Plex Mono',monospace;font-size:11.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);display:flex;align-items:center;gap:8px;margin-bottom:6px;}
+  .tag{font-size:10px;padding:2px 7px;border-radius:5px;letter-spacing:.06em;}
+  .tag.private{background:rgba(124,111,219,.16);color:var(--violet);}
+  .tag.public{background:rgba(76,154,106,.16);color:var(--green);}
+  .tag.server{background:rgba(201,162,39,.16);color:var(--gold);}
+
+  .panel h2{font-family:'Fraunces',serif;font-weight:500;font-size:21px;margin:0 0 8px;}
+  .panel p.desc{color:var(--muted);font-size:13.5px;line-height:1.55;margin:0 0 20px;}
+
+  label{display:block;font-size:13px;color:var(--muted);margin-bottom:6px;margin-top:16px;}
+  label:first-of-type{margin-top:0;}
+  select, input[type=number]{
+    width:100%;background:var(--surface-2);border:1px solid var(--hair);color:var(--text);
+    border-radius:9px;padding:11px 13px;font-family:'Inter',sans-serif;font-size:14px;
+  }
+  select:focus, input:focus{outline:2px solid var(--gold);outline-offset:1px;}
+  .record-meta{margin-top:8px;font-size:12px;color:var(--muted);font-family:'IBM Plex Mono',monospace;}
+
+  textarea{
+    width:100%;min-height:110px;background:var(--surface-2);border:1px solid var(--hair);color:var(--text);
+    border-radius:9px;padding:12px 13px;font-family:'IBM Plex Mono',monospace;font-size:11.5px;line-height:1.5;resize:vertical;
+  }
+  textarea:focus{outline:2px solid var(--gold);outline-offset:1px;}
+
+  button{
+    margin-top:20px;width:100%;border:none;border-radius:9px;padding:13px 18px;
+    font-family:'Inter',sans-serif;font-weight:600;font-size:14.5px;cursor:pointer;
+    transition:transform .12s ease, filter .12s ease;
+  }
+  button:active{transform:scale(.985);}
+  button:disabled{opacity:.55;cursor:progress;}
+  .btn-seal{background:var(--gold);color:#221a06;}
+  .btn-seal:hover:not(:disabled){filter:brightness(1.08);}
+  .btn-verify{background:var(--violet);color:#100e21;}
+  .btn-verify:hover:not(:disabled){filter:brightness(1.1);}
+
+  .status{margin-top:18px;border-radius:10px;padding:14px 16px;font-size:13.5px;line-height:1.55;display:none;}
+  .status.show{display:block;}
+  .status.ok{background:rgba(76,154,106,.13);border:1px solid rgba(76,154,106,.35);color:#bfe6cf;}
+  .status.fail{background:rgba(193,85,77,.13);border:1px solid rgba(193,85,77,.35);color:#f0c3bf;}
+  .status.wait{background:rgba(139,147,161,.1);border:1px solid var(--hair);color:var(--muted);}
+
+  .proof-out{margin-top:18px;}
+  .proof-out .row{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;}
+  .proof-out .row span{font-size:12px;color:var(--muted);}
+  .copy-btn{background:none;border:1px solid var(--hair);color:var(--muted);font-size:11.5px;padding:4px 10px;border-radius:6px;width:auto;margin:0;}
+  .copy-btn:hover{border-color:var(--gold);color:var(--gold);}
+
+  .audit-section{margin-top:44px;}
+  .audit-grid{display:grid;grid-template-columns:1fr 1fr;gap:26px;}
+  @media (max-width:860px){.audit-grid{grid-template-columns:1fr;}}
+  table{width:100%;border-collapse:collapse;font-family:'IBM Plex Mono',monospace;font-size:11.5px;margin-top:14px;}
+  th{text-align:left;color:var(--muted);font-weight:500;padding:6px 8px;border-bottom:1px solid var(--hair);font-size:10.5px;letter-spacing:.05em;text-transform:uppercase;}
+  td{padding:7px 8px;border-bottom:1px solid var(--hair);color:var(--text);}
+  .pill{padding:2px 7px;border-radius:5px;font-size:10.5px;}
+  .pill.ok{background:rgba(76,154,106,.16);color:var(--green);}
+  .pill.no{background:rgba(193,85,77,.16);color:var(--red);}
+  .refresh-btn{width:auto;margin:0;background:var(--surface-2);border:1px solid var(--hair);color:var(--muted);font-size:12px;padding:6px 12px;}
+  .refresh-btn:hover{color:var(--gold);border-color:var(--gold);}
+
+  footer{margin-top:56px;padding-top:24px;border-top:1px solid var(--hair);color:var(--muted);font-size:12.5px;}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div class="eyebrow">Zero-knowledge age proof — full stack</div>
+    <h1>Prove it's 18+.<br><em>The server never says why.</em></h1>
+    <p class="lede">
+      Pick a record from the dataset. The <b style="color:var(--text)">backend</b> looks up its real
+      date of birth, builds the zero-knowledge proof, and hands back only the proof — the date of
+      birth never leaves the server, not even to this page. Anyone can then check that proof and
+      get a plain true/false.
+    </p>
+    <div class="arch-note">
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" style="flex:none;margin-top:2px;"><path d="M2 4h12M2 8h12M2 12h8" stroke="#8B93A1" stroke-width="1.3" stroke-linecap="round"/></svg>
+      <span><b>This page is now a thin client.</b> All cryptography, the dataset, and the audit log
+      live on the FastAPI + SQLite backend. This page only calls its API — it never sees a date of
+      birth at all.</span>
+    </div>
+    <div class="apibar">
+      <span id="apiDot" class="dot"></span>
+      <span>API:</span>
+      <!-- Before deploying to Netlify (or any static host), set this
+           value= to your deployed backend's URL, e.g. a Render service:
+           value="https://your-service-name.onrender.com" -->
+      <input type="text" id="apiBase" value="http://localhost:8000">
+      <button class="refresh-btn" id="apiCheckBtn" style="margin:0;">Check</button>
+    </div>
+  </header>
+
+  <div class="grid">
+
+    <section class="panel seal">
+      <div class="panel-label"><span class="tag server">Server-side</span></div>
+      <h2>Issue a proof</h2>
+      <p class="desc">The backend reads the real DOB for the chosen record and builds the proof. This page only ever receives the finished proof.</p>
+
+      <label for="recordSelect">Dataset record</label>
+      <select id="recordSelect"><option>Loading records…</option></select>
+      <div class="record-meta" id="recordMeta"></div>
+
+      <label for="threshold">Age threshold to prove</label>
+      <input type="number" id="threshold" value="18" min="1" max="150">
+
+      <button class="btn-seal" id="sealBtn">Issue proof from record</button>
+
+      <div class="status" id="sealStatus"></div>
+
+      <div class="proof-out" id="proofOut" style="display:none;">
+        <div class="row"><span>Proof (copy this to share)</span><button class="copy-btn" id="copyBtn">Copy</button></div>
+        <textarea id="proofBlob" readonly></textarea>
+      </div>
+    </section>
+
+    <section class="panel verify">
+      <div class="panel-label"><span class="tag server">Server-side</span></div>
+      <h2>Check a seal</h2>
+      <p class="desc">The backend recomputes the cryptographic checks and logs the result. It cannot recover a birth date or age from the proof.</p>
+
+      <label for="verifyBlob">Proof</label>
+      <textarea id="verifyBlob" placeholder="Paste a sealed proof here…"></textarea>
+
+      <button class="btn-verify" id="verifyBtn">Check seal</button>
+
+      <div class="status" id="verifyStatus"></div>
+    </section>
+
+  </div>
+
+  <div class="audit-section">
+    <div class="panel-label"><span class="tag public">Public</span> Audit trail</div>
+    <h2 style="font-family:'Fraunces',serif;font-weight:500;font-size:22px;margin:4px 0 6px;">Every issuance and verification, logged</h2>
+    <p class="desc" style="margin-bottom:6px;">Safe to show in full — a valid proof provably contains no recoverable date of birth or age.</p>
+    <button class="refresh-btn" id="auditRefreshBtn" style="width:auto;">Refresh</button>
+
+    <div class="audit-grid">
+      <div>
+        <table>
+          <thead><tr><th>Record</th><th>Threshold</th><th>Result</th><th>When (UTC)</th></tr></thead>
+          <tbody id="issuanceRows"><tr><td colspan="4" style="color:var(--muted);">Loading…</td></tr></tbody>
+        </table>
+      </div>
+      <div>
+        <table>
+          <thead><tr><th>Proof hash</th><th>Threshold</th><th>Result</th><th>When (UTC)</th></tr></thead>
+          <tbody id="verificationRows"><tr><td colspan="4" style="color:var(--muted);">Loading…</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <footer>Sigma-protocol ZKP · Pedersen commitments · Fiat–Shamir · FastAPI + SQLite backend · no DOB ever leaves the server.</footer>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+
+function apiBase(){ return $("apiBase").value.replace(/\/$/, ""); }
+
+async function checkApi(){
+  const dot = $("apiDot");
+  try{
+    const r = await fetch(apiBase() + "/api/health");
+    dot.className = r.ok ? "dot up" : "dot down";
+    return r.ok;
+  }catch(e){
+    dot.className = "dot down";
+    return false;
+  }
+}
+
+async function loadRecords(){
+  const sel = $("recordSelect");
+  sel.innerHTML = "<option>Loading records…</option>";
+  try{
+    const r = await fetch(apiBase() + "/api/records?limit=100");
+    const data = await r.json();
+    sel.innerHTML = "";
+    for(const rec of data.records){
+      const opt = document.createElement("option");
+      opt.value = rec.id;
+      opt.textContent = `#${rec.id} — ${rec.masked_uid} — ${rec.state}`;
+      opt.dataset.consent = rec.consent_status;
+      sel.appendChild(opt);
+    }
+    $("recordMeta").textContent = `Showing ${data.records.length} of ${data.total} records. Note: this dropdown never includes a date of birth.`;
+    updateRecordMeta();
+  }catch(e){
+    sel.innerHTML = "<option>Could not reach API</option>";
+  }
+}
+
+function updateRecordMeta(){
+  const sel = $("recordSelect");
+  const opt = sel.selectedOptions[0];
+  if(!opt) return;
+  $("recordMeta").textContent = `Consent status on file: ${opt.dataset.consent || "n/a"} (dataset never exposes DOB via the API).`;
+}
+
+function setStatus(el, kind, html){
+  el.className = "status show " + kind;
+  el.innerHTML = html;
+}
+
+async function issueProof(){
+  const btn = $("sealBtn");
+  const recordId = $("recordSelect").value;
+  const threshold = parseInt($("threshold").value || "18", 10);
+  if(!recordId){ setStatus($("sealStatus"), "fail", "Pick a record first."); return; }
+  btn.disabled = true;
+  $("proofOut").style.display = "none";
+  setStatus($("sealStatus"), "wait", "Backend is looking up the record and building the proof server-side…");
+  try{
+    const r = await fetch(apiBase() + "/api/issue", {
+      method:"POST", headers:{"Content-Type":"application/json"},
+      body: JSON.stringify({record_id: parseInt(recordId,10), threshold})
+    });
+    const data = await r.json();
+    if(data.success){
+      $("proofBlob").value = data.proof;
+      $("proofOut").style.display = "block";
+      setStatus($("sealStatus"), "ok", `Sealed by the server. This proves age &ge; ${threshold} for this record — no DOB is present anywhere in the proof text.`);
+    } else {
+      setStatus($("sealStatus"), "fail", data.reason || "The server declined to issue a proof for this record.");
+    }
+  }catch(e){
+    setStatus($("sealStatus"), "fail", "Could not reach the backend API. Check the API address above.");
+  } finally {
+    btn.disabled = false;
+    refreshAudit();
+  }
+}
+
+async function verifyProof(){
+  const btn = $("verifyBtn");
+  const raw = $("verifyBlob").value;
+  if(!raw.trim()){ setStatus($("verifyStatus"), "fail", "Paste a proof first."); return; }
+  btn.disabled = true;
+  setStatus($("verifyStatus"), "wait", "Backend is recomputing the proof checks…");
+  try{
+    const r = await fetch(apiBase() + "/api/verify", {
+      method:"POST", headers:{"Content-Type":"application/json"},
+      body: JSON.stringify({proof: raw.trim()})
+    });
+    if(r.status === 400){
+      setStatus($("verifyStatus"), "fail", "Could not parse this as a proof.");
+    } else {
+      const data = await r.json();
+      if(data.valid){
+        setStatus($("verifyStatus"), "ok", `<b>Valid.</b> The server confirms age &ge; ${data.threshold}, with no birth date or age revealed.`);
+      } else {
+        setStatus($("verifyStatus"), "fail", "<b>Invalid.</b> This proof does not check out.");
+      }
+    }
+  }catch(e){
+    setStatus($("verifyStatus"), "fail", "Could not reach the backend API. Check the API address above.");
+  } finally {
+    btn.disabled = false;
+    refreshAudit();
+  }
+}
+
+async function refreshAudit(){
+  try{
+    const [ir, vr] = await Promise.all([
+      fetch(apiBase() + "/api/audit/issuances?limit=15"),
+      fetch(apiBase() + "/api/audit/verifications?limit=15")
+    ]);
+    const idata = await ir.json();
+    const vdata = await vr.json();
+
+    $("issuanceRows").innerHTML = idata.issuances.map(row => `
+      <tr>
+        <td>#${row.record_id} ${row.masked_uid || ""}</td>
+        <td>${row.threshold ?? "—"}</td>
+        <td>${row.success ? '<span class="pill ok">issued</span>' : '<span class="pill no">refused</span>'}</td>
+        <td>${row.created_at.replace("T"," ").slice(0,19)}</td>
+      </tr>`).join("") || `<tr><td colspan="4" style="color:var(--muted);">No issuances yet.</td></tr>`;
+
+    $("verificationRows").innerHTML = vdata.verifications.map(row => `
+      <tr>
+        <td>${row.proof_hash.slice(0,12)}…</td>
+        <td>${row.threshold ?? "—"}</td>
+        <td>${row.valid ? '<span class="pill ok">valid</span>' : '<span class="pill no">invalid</span>'}</td>
+        <td>${row.created_at.replace("T"," ").slice(0,19)}</td>
+      </tr>`).join("") || `<tr><td colspan="4" style="color:var(--muted);">No verifications yet.</td></tr>`;
+  }catch(e){
+    // API unreachable; leave existing rows as-is
+  }
+}
+
+$("sealBtn").addEventListener("click", issueProof);
+$("verifyBtn").addEventListener("click", verifyProof);
+$("recordSelect").addEventListener("change", updateRecordMeta);
+$("apiCheckBtn").addEventListener("click", async () => { await checkApi(); loadRecords(); refreshAudit(); });
+$("auditRefreshBtn").addEventListener("click", refreshAudit);
+$("copyBtn").addEventListener("click", () => {
+  const ta = $("proofBlob");
+  ta.select();
+  navigator.clipboard.writeText(ta.value).then(() => {
+    $("copyBtn").textContent = "Copied";
+    setTimeout(() => { $("copyBtn").textContent = "Copy"; }, 1500);
+  });
+});
+
+(async () => {
+  await checkApi();
+  await loadRecords();
+  await refreshAudit();
+})();
+</script>
+</body>
+</html>

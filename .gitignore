@@ -1,0 +1,4 @@
+backend/app.db
+backend/__pycache__/
+backend/server.log
+*.pyc
